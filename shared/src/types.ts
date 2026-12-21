@@ -184,6 +184,15 @@ export type AdminAuditAction =
   | 'passwords_transferred'
   | 'google_password_reset';
 
+// Google Workspace password reset result. The password is present exactly
+// once - this response - and the server retains no copy of it.
+export interface GooglePasswordResetResult {
+  email: string;
+  full_name: string;
+  password: string;
+  change_password_at_next_login: boolean;
+}
+
 export interface AdminAuditLogEntry {
   id: string;
   actor_id?: string;

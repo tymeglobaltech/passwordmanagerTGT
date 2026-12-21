@@ -5,8 +5,9 @@ import { Button } from '../components/common/Button';
 import { Input } from '../components/common/Input';
 import { Modal } from '../components/common/Modal';
 import { ImportUsersModal } from '../components/admin/ImportUsersModal';
+import { CopyButton } from '../components/password/CopyButton';
 import { api } from '../services/api';
-import { User, CreateUserDto, UpdateUserDto, AdminStats, AccessLog, AdminAuditLogEntry, AuthProvider, TransferPreviewItem, Group, GroupMember } from '@passwordpal/shared';
+import { User, CreateUserDto, UpdateUserDto, AdminStats, AccessLog, AdminAuditLogEntry, AuthProvider, TransferPreviewItem, Group, GroupMember, GooglePasswordResetResult } from '@passwordpal/shared';
 import toast from 'react-hot-toast';
 
 const UsersIcon = () => (
@@ -193,6 +194,10 @@ const UsersTab: React.FC = () => {
   const [transferSelectedIds, setTransferSelectedIds] = useState<Set<string>>(new Set());
   const [transferGroups, setTransferGroups] = useState<Group[]>([]);
   const [transferGroupId, setTransferGroupId] = useState('');
+  const [resettingGoogleUser, setResettingGoogleUser] = useState<User | null>(null);
+  const [googleResetConfirmPassword, setGoogleResetConfirmPassword] = useState('');
+  const [googleResetLoading, setGoogleResetLoading] = useState(false);
+  const [googleResetResult, setGoogleResetResult] = useState<GooglePasswordResetResult | null>(null);
   const [formData, setFormData] = useState<CreateUserDto>({
     username: '',
     full_name: '',
@@ -372,6 +377,36 @@ const UsersTab: React.FC = () => {
     }
   };
 
+  const handleOpenGoogleReset = (user: User) => {
+    setResettingGoogleUser(user);
+    setGoogleResetConfirmPassword('');
+    setGoogleResetResult(null);
+  };
+
+  const handleCloseGoogleReset = () => {
+    setResettingGoogleUser(null);
+    setGoogleResetConfirmPassword('');
+    setGoogleResetResult(null);
+  };
+
+  const handleConfirmGoogleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resettingGoogleUser) return;
+    setGoogleResetLoading(true);
+    try {
+      const result = await api.resetGoogleWorkspacePassword(
+        resettingGoogleUser.email,
+        googleResetConfirmPassword
+      );
+      setGoogleResetResult(result);
+      setGoogleResetConfirmPassword('');
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to reset Google password');
+    } finally {
+      setGoogleResetLoading(false);
+    }
+  };
+
   const transferTargetOptions = users
     .filter((u) => u.id !== transferringUser?.id)
     .filter((u) => {
@@ -527,6 +562,13 @@ const UsersTab: React.FC = () => {
                       onClick={() => handleOpenTransfer(user)}
                     >
                       Transfer
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleOpenGoogleReset(user)}
+                    >
+                      Reset Google PW
                     </Button>
                     <Button
                       variant="danger"
@@ -763,6 +805,73 @@ const UsersTab: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Reset Google Workspace Password Modal */}
+      <Modal
+        isOpen={!!resettingGoogleUser}
+        onClose={handleCloseGoogleReset}
+        title={googleResetResult ? 'Google Password Reset' : `Reset Google Password: ${resettingGoogleUser?.username}`}
+      >
+        {googleResetResult ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              The Google Workspace password for{' '}
+              <strong>{googleResetResult.full_name || googleResetResult.email}</strong> ({googleResetResult.email})
+              has been reset. They will be required to change it the next time they sign in.
+            </p>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                New password
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={googleResetResult.password}
+                  onFocus={(e) => e.target.select()}
+                  className="w-full px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-mono text-sm"
+                />
+                <CopyButton text={googleResetResult.password} />
+              </div>
+            </div>
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              This password is shown once and is not stored anywhere -- copy it now and hand it to the user
+              through a secure channel. It will be replaced automatically the moment they sign in and set their
+              own.
+            </div>
+            <Button fullWidth onClick={handleCloseGoogleReset}>
+              Done
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleConfirmGoogleReset} className="space-y-4">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              This generates a new password for{' '}
+              <strong>{resettingGoogleUser?.full_name || resettingGoogleUser?.username}</strong>&apos;s Google
+              Workspace account (<strong>{resettingGoogleUser?.email}</strong>) and immediately invalidates their
+              current one. They will be required to change it at next sign-in. Super administrator accounts cannot
+              be reset this way.
+            </p>
+            <Input
+              type="password"
+              label="Confirm your own password to continue"
+              value={googleResetConfirmPassword}
+              onChange={(e) => setGoogleResetConfirmPassword(e.target.value)}
+              placeholder="Your account password"
+              autoFocus
+              required
+            />
+            <div className="flex space-x-2">
+              <Button type="submit" variant="danger" fullWidth loading={googleResetLoading}>
+                Reset Password
+              </Button>
+              <Button type="button" variant="secondary" fullWidth onClick={handleCloseGoogleReset}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* Create User Modal */}

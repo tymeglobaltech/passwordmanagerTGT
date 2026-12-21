@@ -150,6 +150,12 @@ export interface AccessLog {
     created_at: Date;
 }
 export type AdminAuditAction = 'user_created' | 'user_deleted' | 'role_changed' | 'status_changed' | 'user_updated' | 'passwords_transferred' | 'google_password_reset';
+export interface GooglePasswordResetResult {
+    email: string;
+    full_name: string;
+    password: string;
+    change_password_at_next_login: boolean;
+}
 export interface AdminAuditLogEntry {
     id: string;
     actor_id?: string;

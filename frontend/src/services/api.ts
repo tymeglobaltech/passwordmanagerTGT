@@ -21,6 +21,7 @@ import {
   PasswordGenerationResult,
   Group,
   GroupMember,
+  GooglePasswordResetResult,
 } from '@passwordpal/shared';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
@@ -195,6 +196,14 @@ class ApiService {
 
   async bulkCreateUsers(entries: BulkCreateUserRow[]): Promise<{ results: BulkCreateUserResult[] }> {
     const response = await this.client.post<{ data: { results: BulkCreateUserResult[] } }>('/admin/users/bulk', { entries });
+    return response.data.data;
+  }
+
+  async resetGoogleWorkspacePassword(email: string, currentPassword: string): Promise<GooglePasswordResetResult> {
+    const response = await this.client.post<{ data: GooglePasswordResetResult }>(
+      '/admin/google/reset-password',
+      { email, currentPassword }
+    );
     return response.data.data;
   }
 
