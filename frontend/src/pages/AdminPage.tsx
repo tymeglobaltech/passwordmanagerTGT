@@ -47,6 +47,16 @@ const XIcon = () => (
   </svg>
 );
 
+// The only domain whose Google Workspace accounts this app is allowed to
+// touch. Mirrors the server's ALLOWED_SSO_DOMAIN check (admin.controller.ts /
+// googleDirectory.service.ts) so the UI doesn't offer an action the backend
+// would just reject - but the server remains the actual authority; this is
+// a UX convenience, not the enforcement point.
+const TYMEGLOBAL_DOMAIN = 'tymeglobal.com';
+
+const isTymeglobalEmail = (email: string): boolean =>
+  email.toLowerCase().endsWith(`@${TYMEGLOBAL_DOMAIN}`);
+
 export const AdminPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'users' | 'groups' | 'logs' | 'activity' | 'stats'>('stats');
 
@@ -566,6 +576,12 @@ const UsersTab: React.FC = () => {
                     <Button
                       variant="secondary"
                       size="sm"
+                      disabled={!isTymeglobalEmail(user.email)}
+                      title={
+                        isTymeglobalEmail(user.email)
+                          ? undefined
+                          : `Only @${TYMEGLOBAL_DOMAIN} Google Workspace accounts can be reset here`
+                      }
                       onClick={() => handleOpenGoogleReset(user)}
                     >
                       Reset Google PW
@@ -884,7 +900,7 @@ const UsersTab: React.FC = () => {
           {(() => {
             const isExternal =
               formData.email.length > 0 &&
-              !formData.email.toLowerCase().endsWith('@tymeglobal.com') &&
+              !isTymeglobalEmail(formData.email) &&
               formData.auth_provider !== 'google';
             return (
               <>
