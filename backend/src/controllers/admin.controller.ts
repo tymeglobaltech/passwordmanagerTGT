@@ -1,8 +1,10 @@
 import { Response } from 'express';
 import bcrypt from 'bcrypt';
+import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { query, getClient } from '../database/db';
 import { AuditService } from '../services/audit.service';
+import { GoogleDirectoryService } from '../services/googleDirectory.service';
 import { EmailService } from '../services/email.service';
 import { EncryptionService } from '../services/encryption.service';
 import { AuthRequest } from '../middleware/auth.middleware';
@@ -891,5 +893,181 @@ export class AdminController {
     } catch (error) {
       throw new AppError('Failed to get statistics', 500);
     }
+  }
+
+  /**
+   * Generate a strong random password for a Google Workspace account.
+   *
+   * Uses rejection sampling rather than a plain modulo so every character is
+   * uniformly distributed, and guarantees at least one character from each
+   * class so the result always satisfies a strict Workspace password policy.
+   */
+  private static generateGooglePassword(length = 20): string {
+    const classes = [
+      'abcdefghijklmnopqrstuvwxyz',
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      '0123456789',
+      '!@#$%^&*()_+-=[]{}|;:.<>?',
+    ];
+    const charset = classes.join('');
+
+    const pick = (set: string): string => {
+      // Reject values in the final partial block so modulo stays unbiased.
+      const limit = 256 - (256 % set.length);
+      for (;;) {
+        const byte = crypto.randomBytes(1)[0];
+        if (byte < limit) return set[byte % set.length];
+      }
+    };
+
+    const chars = classes.map((set) => pick(set));
+    while (chars.length < length) {
+      chars.push(pick(charset));
+    }
+
+    // Fisher-Yates, so the guaranteed characters are not pinned to the front.
+    for (let i = chars.length - 1; i > 0; i--) {
+      const limit = 256 - (256 % (i + 1));
+      let byte: number;
+      do {
+        byte = crypto.randomBytes(1)[0];
+      } while (byte >= limit);
+      const j = byte % (i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+
+    return chars.join('');
+  }
+
+  /**
+   * Reset a tymeglobal.com user's Google Workspace password (admin only).
+   *
+   * The generated password is returned exactly once in this response and is
+   * never stored, logged, or written to the audit trail. The target account is
+   * forced to change it at next sign-in, making it effectively single-use.
+   *
+   * Guardrails, in the order they are applied:
+   *  - caller must be an admin (route middleware) and re-confirm their own
+   *    vault password, so a stolen JWT alone is not sufficient;
+   *  - the target domain comes from server configuration, never the request;
+   *  - super administrators cannot be reset through this path.
+   */
+  static async resetGooglePassword(req: AuthRequest, res: Response) {
+    if (!req.user) {
+      throw new AppError('Authentication required', 401);
+    }
+
+    if (!GoogleDirectoryService.isConfigured()) {
+      throw new AppError('Google Admin SDK is not configured on this server', 503);
+    }
+
+    const { email, currentPassword } = req.body as {
+      email: string;
+      currentPassword: string;
+    };
+
+    // Step-up auth: confirm the acting admin's own vault password.
+    const actorResult = await query(
+      'SELECT password_hash, auth_provider FROM users WHERE id = $1 AND is_active = true',
+      [req.user.userId]
+    );
+    const actor = actorResult.rows[0];
+    if (!actor) {
+      throw new AppError('Authentication required', 401);
+    }
+
+    // A Google-only admin has no local hash, so there is nothing to confirm
+    // against. Say so plainly rather than returning a generic rejection they
+    // cannot act on - they need a local password set before using this.
+    if (!actor.password_hash) {
+      throw new AppError(
+        'This action requires a local account password to confirm. Set one on your account first.',
+        403
+      );
+    }
+
+    if (!(await bcrypt.compare(currentPassword, actor.password_hash))) {
+      throw new AppError('Password confirmation failed', 401);
+    }
+
+    const targetEmail = email.trim().toLowerCase();
+    if (!GoogleDirectoryService.isDomainEmail(targetEmail)) {
+      throw new AppError(
+        `Only @${GoogleDirectoryService.allowedDomain()} accounts can be reset`,
+        400
+      );
+    }
+
+    const ipAddress = req.ip || req.socket.remoteAddress || 'unknown';
+    const userAgent = (req.headers['user-agent'] as string) || 'unknown';
+
+    let directoryUser;
+    try {
+      directoryUser = await GoogleDirectoryService.getUser(targetEmail);
+    } catch (error) {
+      console.error('Google directory lookup failed:', error);
+      throw new AppError('Failed to reach Google Workspace', 502);
+    }
+
+    if (!directoryUser) {
+      throw new AppError('No such Google Workspace user', 404);
+    }
+
+    if (directoryUser.isSuperAdmin) {
+      await AuditService.logAdminAction({
+        actorId: req.user.userId,
+        action: 'google_password_reset',
+        details: { email: targetEmail, outcome: 'denied_super_admin' },
+        ipAddress,
+        userAgent,
+      });
+      throw new AppError(
+        'Super administrator passwords must be reset from the Google Admin Console',
+        403
+      );
+    }
+
+    const newPassword = AdminController.generateGooglePassword();
+
+    try {
+      await GoogleDirectoryService.setPassword(targetEmail, newPassword, true);
+    } catch (error) {
+      // Log the failure, but never the password - and do not pass Google's
+      // error text through, since the request body it echoes contains it.
+      console.error('Google password reset failed for', targetEmail);
+      throw new AppError('Failed to reset the Google password', 502);
+    }
+
+    // Link the audit entry to the local account when the address matches one,
+    // so the admin audit view can resolve a username; the target is otherwise
+    // identified by email alone, since Workspace users need not exist locally.
+    const localResult = await query('SELECT id FROM users WHERE LOWER(email) = $1', [
+      targetEmail,
+    ]);
+    const targetUserId = localResult.rows[0]?.id;
+
+    await AuditService.logAdminAction({
+      actorId: req.user.userId,
+      action: 'google_password_reset',
+      targetUserId,
+      details: {
+        email: targetEmail,
+        outcome: 'success',
+        changePasswordAtNextLogin: true,
+      },
+      ipAddress,
+      userAgent,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        email: targetEmail,
+        full_name: directoryUser.fullName,
+        // Shown once. The server retains no copy.
+        password: newPassword,
+        change_password_at_next_login: true,
+      },
+    });
   }
 }

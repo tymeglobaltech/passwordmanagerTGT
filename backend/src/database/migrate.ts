@@ -22,6 +22,7 @@ const runMigrations = async () => {
       path.join(__dirname, 'migrations', '006_add_password_changed_at.sql'),
       path.join(__dirname, 'migrations', '007_add_groups.sql'),
       path.join(__dirname, 'migrations', '008_add_admin_audit_log.sql'),
+      path.join(__dirname, 'migrations', '009_add_google_password_reset_audit_action.sql'),
     ];
 
     for (const sqlPath of sqlFiles) {

@@ -181,7 +181,8 @@ export type AdminAuditAction =
   | 'role_changed'
   | 'status_changed'
   | 'user_updated'
-  | 'passwords_transferred';
+  | 'passwords_transferred'
+  | 'google_password_reset';
 
 export interface AdminAuditLogEntry {
   id: string;

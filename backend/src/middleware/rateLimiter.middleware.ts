@@ -41,3 +41,23 @@ export const retrievalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+/**
+ * Google Workspace password reset limiter.
+ *
+ * Far tighter than apiLimiter because each successful call can take over a
+ * domain account. Keyed on the acting admin's user ID rather than IP, so a
+ * stolen token cannot be spread across addresses to multiply the allowance -
+ * the route mounts this after `authenticate`, so `req.user` is always set.
+ */
+export const googlePasswordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5, // 5 resets per admin per hour
+  keyGenerator: (req) => (req as any).user?.userId || 'unauthenticated',
+  message: {
+    success: false,
+    error: 'Too many Google password resets, please try again later',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});

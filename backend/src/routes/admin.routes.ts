@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body, param, query as queryValidator } from 'express-validator';
 import { AdminController } from '../controllers/admin.controller';
 import { authenticate, requireAdmin } from '../middleware/auth.middleware';
+import { googlePasswordResetLimiter } from '../middleware/rateLimiter.middleware';
 import { runValidations, validate } from '../middleware/validation.middleware';
 
 const router = Router();
@@ -95,6 +96,22 @@ router.put(
   validate,
   (req, res, next) => {
     AdminController.transferPasswords(req, res).catch(next);
+  }
+);
+
+// Reset a Google Workspace password for a domain user.
+// Rate limited per acting admin and gated on re-confirming the admin's own
+// password, because a single successful call hands over a domain account.
+router.post(
+  '/google/reset-password',
+  googlePasswordResetLimiter,
+  runValidations([
+    body('email').isEmail().withMessage('Invalid email address'),
+    body('currentPassword').notEmpty().withMessage('Password confirmation is required'),
+  ]),
+  validate,
+  (req, res, next) => {
+    AdminController.resetGooglePassword(req, res).catch(next);
   }
 );
 
