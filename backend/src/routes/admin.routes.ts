@@ -100,14 +100,16 @@ router.put(
 );
 
 // Reset a Google Workspace password for a domain user.
-// Rate limited per acting admin and gated on re-confirming the admin's own
-// password, because a single successful call hands over a domain account.
+// Rate limited per acting admin, because a single successful call hands over
+// a domain account; there is no step-up re-authentication beyond the admin
+// JWT itself (deliberate choice: this org is Google-SSO-only, so a second
+// local-password secret would be a weaker credential to defend, not a
+// stronger check).
 router.post(
   '/google/reset-password',
   googlePasswordResetLimiter,
   runValidations([
     body('email').isEmail().withMessage('Invalid email address'),
-    body('currentPassword').notEmpty().withMessage('Password confirmation is required'),
   ]),
   validate,
   (req, res, next) => {

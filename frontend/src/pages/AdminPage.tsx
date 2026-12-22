@@ -205,7 +205,6 @@ const UsersTab: React.FC = () => {
   const [transferGroups, setTransferGroups] = useState<Group[]>([]);
   const [transferGroupId, setTransferGroupId] = useState('');
   const [resettingGoogleUser, setResettingGoogleUser] = useState<User | null>(null);
-  const [googleResetConfirmPassword, setGoogleResetConfirmPassword] = useState('');
   const [googleResetLoading, setGoogleResetLoading] = useState(false);
   const [googleResetResult, setGoogleResetResult] = useState<GooglePasswordResetResult | null>(null);
   const [formData, setFormData] = useState<CreateUserDto>({
@@ -394,13 +393,11 @@ const UsersTab: React.FC = () => {
 
   const handleOpenGoogleReset = (user: User) => {
     setResettingGoogleUser(user);
-    setGoogleResetConfirmPassword('');
     setGoogleResetResult(null);
   };
 
   const handleCloseGoogleReset = () => {
     setResettingGoogleUser(null);
-    setGoogleResetConfirmPassword('');
     setGoogleResetResult(null);
   };
 
@@ -409,12 +406,8 @@ const UsersTab: React.FC = () => {
     if (!resettingGoogleUser) return;
     setGoogleResetLoading(true);
     try {
-      const result = await api.resetGoogleWorkspacePassword(
-        resettingGoogleUser.email,
-        googleResetConfirmPassword
-      );
+      const result = await api.resetGoogleWorkspacePassword(resettingGoogleUser.email);
       setGoogleResetResult(result);
-      setGoogleResetConfirmPassword('');
     } catch (error: any) {
       toast.error(error.response?.data?.error || 'Failed to reset Google password');
     } finally {
@@ -883,15 +876,6 @@ const UsersTab: React.FC = () => {
               current one. They will be required to change it at next sign-in. Super administrator accounts cannot
               be reset this way.
             </p>
-            <Input
-              type="password"
-              label="Confirm your own password to continue"
-              value={googleResetConfirmPassword}
-              onChange={(e) => setGoogleResetConfirmPassword(e.target.value)}
-              placeholder="Your account password"
-              autoFocus
-              required
-            />
             <div className="flex space-x-2">
               <Button type="submit" variant="danger" fullWidth loading={googleResetLoading}>
                 Reset Password

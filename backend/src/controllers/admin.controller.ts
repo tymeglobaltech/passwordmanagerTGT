@@ -947,8 +947,8 @@ export class AdminController {
    * forced to change it at next sign-in, making it effectively single-use.
    *
    * Guardrails, in the order they are applied:
-   *  - caller must be an admin (route middleware) and re-confirm their own
-   *    vault password, so a stolen JWT alone is not sufficient;
+   *  - caller must be an admin (route middleware), rate limited per-admin,
+   *    and every call is audited;
    *  - the target domain comes from server configuration, never the request;
    *  - super administrators cannot be reset through this path.
    */
@@ -961,34 +961,7 @@ export class AdminController {
       throw new AppError('Google Admin SDK is not configured on this server', 503);
     }
 
-    const { email, currentPassword } = req.body as {
-      email: string;
-      currentPassword: string;
-    };
-
-    // Step-up auth: confirm the acting admin's own vault password.
-    const actorResult = await query(
-      'SELECT password_hash, auth_provider FROM users WHERE id = $1 AND is_active = true',
-      [req.user.userId]
-    );
-    const actor = actorResult.rows[0];
-    if (!actor) {
-      throw new AppError('Authentication required', 401);
-    }
-
-    // A Google-only admin has no local hash, so there is nothing to confirm
-    // against. Say so plainly rather than returning a generic rejection they
-    // cannot act on - they need a local password set before using this.
-    if (!actor.password_hash) {
-      throw new AppError(
-        'This action requires a local account password to confirm. Set one on your account first.',
-        403
-      );
-    }
-
-    if (!(await bcrypt.compare(currentPassword, actor.password_hash))) {
-      throw new AppError('Password confirmation failed', 401);
-    }
+    const { email } = req.body as { email: string };
 
     const targetEmail = email.trim().toLowerCase();
     if (!GoogleDirectoryService.isDomainEmail(targetEmail)) {

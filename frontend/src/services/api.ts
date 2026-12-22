@@ -199,10 +199,10 @@ class ApiService {
     return response.data.data;
   }
 
-  async resetGoogleWorkspacePassword(email: string, currentPassword: string): Promise<GooglePasswordResetResult> {
+  async resetGoogleWorkspacePassword(email: string): Promise<GooglePasswordResetResult> {
     const response = await this.client.post<{ data: GooglePasswordResetResult }>(
       '/admin/google/reset-password',
-      { email, currentPassword }
+      { email }
     );
     return response.data.data;
   }
