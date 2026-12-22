@@ -1395,6 +1395,7 @@ const ADMIN_ACTION_LABELS: Record<string, string> = {
   status_changed: 'Status changed',
   user_updated: 'User updated',
   passwords_transferred: 'Passwords transferred',
+  google_password_reset: 'Google password reset',
 };
 
 const ADMIN_ACTION_STYLES: Record<string, string> = {
@@ -1404,6 +1405,10 @@ const ADMIN_ACTION_STYLES: Record<string, string> = {
   status_changed: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
   user_updated: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300',
   passwords_transferred: 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300',
+  // Purple, same family as the "admin" role badge in the Users tab - this is
+  // the highest-privilege action in the log, so it gets a color none of the
+  // others use rather than falling back to the low-contrast gray default.
+  google_password_reset: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
 };
 
 const describeAdminAuditDetails = (log: AdminAuditLogEntry): string => {
@@ -1423,6 +1428,10 @@ const describeAdminAuditDetails = (log: AdminAuditLogEntry): string => {
       return `${details.transferred ?? 0} password(s) from ${details.fromUser ?? '?'} to ${details.toUser ?? '?'}${
         details.sharedWithGroup ? ` (shared with ${details.sharedWithGroup})` : ''
       }`;
+    case 'google_password_reset':
+      return details.outcome === 'denied_super_admin'
+        ? `${details.email ?? '?'} (denied: super admin)`
+        : `${details.email ?? '?'}`;
     default:
       return '';
   }
