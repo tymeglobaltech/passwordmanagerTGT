@@ -624,15 +624,6 @@ const UsersTab: React.FC = () => {
             onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
             required
           />
-          <Input
-            label="Password"
-            type="password"
-            value={editFormData.password || ''}
-            onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
-            placeholder="Leave blank to keep current password"
-            helperText="Only needed to change it, or to set one for a Google-SSO-only account -- e.g. to use step-up actions like Reset Google PW, which confirm against a local password."
-            autoComplete="new-password"
-          />
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
               Role
