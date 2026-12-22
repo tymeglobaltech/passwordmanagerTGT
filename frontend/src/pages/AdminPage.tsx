@@ -276,7 +276,12 @@ const UsersTab: React.FC = () => {
     if (!editingUser) return;
     setEditLoading(true);
     try {
-      await api.updateUser(editingUser.id, editFormData);
+      // An empty string is still "present" (!== undefined), so without this
+      // check a blank password field would hash '' and overwrite the user's
+      // real password instead of leaving it untouched.
+      const payload = { ...editFormData };
+      if (!payload.password) delete payload.password;
+      await api.updateUser(editingUser.id, payload);
       toast.success('User updated successfully');
       setEditingUser(null);
       fetchUsers();
@@ -625,6 +630,15 @@ const UsersTab: React.FC = () => {
             value={editFormData.email || ''}
             onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
             required
+          />
+          <Input
+            label="Password"
+            type="password"
+            value={editFormData.password || ''}
+            onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
+            placeholder="Leave blank to keep current password"
+            helperText="Only needed to change it, or to set one for a Google-SSO-only account -- e.g. to use step-up actions like Reset Google PW, which confirm against a local password."
+            autoComplete="new-password"
           />
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
